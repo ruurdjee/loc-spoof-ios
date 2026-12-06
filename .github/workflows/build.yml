@@ -1,0 +1,89 @@
+name: Build unsigned IPA
+
+on:
+  push:
+    branches: ["**"]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    name: Test core + build IPA
+    runs-on: macos-latest
+    timeout-minutes: 45
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Show toolchain
+        run: |
+          sw_vers
+          xcodebuild -version
+          swift --version
+
+      - name: Unit tests (LocSpoofCore)
+        working-directory: Core
+        run: swift test
+
+      - name: Cache idevice
+        uses: actions/cache@v4
+        with:
+          path: Vendor/idevice
+          key: idevice-v0.1.68-c9eccdd1942de756
+
+      - name: Fetch idevice v0.1.68
+        run: bash scripts/fetch-idevice.sh
+
+      - name: Install XcodeGen
+        run: |
+          brew list xcodegen >/dev/null 2>&1 || brew install xcodegen
+          xcodegen --version
+
+      - name: Generate Xcode project
+        run: xcodegen generate --spec project.yml
+
+      - name: Build archive (unsigned)
+        run: |
+          set -o pipefail
+          mkdir -p build
+          xcodebuild archive \
+            -project LocSpoof.xcodeproj \
+            -scheme LocSpoof \
+            -configuration Release \
+            -sdk iphoneos \
+            -destination 'generic/platform=iOS' \
+            -archivePath build/LocSpoof.xcarchive \
+            CODE_SIGNING_ALLOWED=NO \
+            CODE_SIGNING_REQUIRED=NO \
+            CODE_SIGN_IDENTITY="" \
+            | tee build/xcodebuild.log | grep -E "error:|warning: .*LocSpoof|\*\* ARCHIVE" || true
+          test -d build/LocSpoof.xcarchive/Products/Applications/LocSpoof.app
+
+      - name: Upload build log on failure
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: xcodebuild-log
+          path: build/xcodebuild.log
+          if-no-files-found: ignore
+
+      - name: Package IPA
+        run: |
+          rm -rf Payload LocSpoof.ipa
+          mkdir Payload
+          cp -R build/LocSpoof.xcarchive/Products/Applications/LocSpoof.app Payload/
+          zip -qry LocSpoof.ipa Payload
+          ls -l LocSpoof.ipa
+          unzip -l LocSpoof.ipa | grep -E "Payload/LocSpoof.app/(LocSpoof|Info.plist)$"
+
+      - name: Upload IPA artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: LocSpoof-ipa
+          path: LocSpoof.ipa
+          if-no-files-found: error
+          retention-days: 30

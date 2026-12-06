@@ -1,0 +1,77 @@
+name: LocSpoof
+
+options:
+  bundleIdPrefix: dev.locspoof
+  deploymentTarget:
+    iOS: "17.0"
+  createIntermediateGroups: true
+  generateEmptyDirectories: false
+
+packages:
+  LocSpoofCore:
+    path: Core
+
+settings:
+  base:
+    SWIFT_VERSION: "5.0"
+    MARKETING_VERSION: "1.0.0"
+    CURRENT_PROJECT_VERSION: "1"
+
+targets:
+  LocSpoof:
+    type: application
+    platform: iOS
+    deploymentTarget: "17.0"
+    sources:
+      - path: App/Sources
+    info:
+      path: App/Info.plist
+      properties:
+        CFBundleDisplayName: LocSpoof
+        CFBundleShortVersionString: $(MARKETING_VERSION)
+        CFBundleVersion: $(CURRENT_PROJECT_VERSION)
+        LSRequiresIPhoneOS: true
+        UILaunchScreen: {}
+        UIApplicationSceneManifest:
+          UIApplicationSupportsMultipleScenes: false
+        UIRequiredDeviceCapabilities: [arm64]
+        UISupportedInterfaceOrientations: [UIInterfaceOrientationPortrait]
+        ITSAppUsesNonExemptEncryption: false
+        # Keeps the app (and thus the simulated location) alive in the background.
+        UIBackgroundModes: [location]
+        NSLocationWhenInUseUsageDescription: LocSpoof gebruikt locatie om actief te blijven op de achtergrond zolang er een nep-locatie aan staat.
+        NSLocationAlwaysAndWhenInUseUsageDescription: LocSpoof gebruikt locatie om actief te blijven op de achtergrond zolang er een nep-locatie aan staat.
+        # Bonjour discovery of this iPhone's own Remote Pairing service through LocalDevVPN.
+        NSLocalNetworkUsageDescription: LocSpoof zoekt de Remote Pairing-dienst van deze iPhone om via LocalDevVPN te verbinden.
+        NSBonjourServices: [_remotepairing._tcp]
+    dependencies:
+      - package: LocSpoofCore
+      - sdk: Network.framework
+      - sdk: CoreLocation.framework
+      - sdk: MapKit.framework
+      - sdk: Security.framework
+      - sdk: SystemConfiguration.framework
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: dev.locspoof.app
+        PRODUCT_NAME: LocSpoof
+        TARGETED_DEVICE_FAMILY: "1"
+        GENERATE_INFOPLIST_FILE: NO
+        ENABLE_BITCODE: NO
+        # idevice (Rust static library + C header with `module IDevice`),
+        # fetched into Vendor/idevice by scripts/fetch-idevice.sh.
+        SWIFT_INCLUDE_PATHS: $(inherited) $(PROJECT_DIR)/Vendor/idevice/include
+        HEADER_SEARCH_PATHS: $(inherited) $(PROJECT_DIR)/Vendor/idevice/include
+        LIBRARY_SEARCH_PATHS: $(inherited) $(PROJECT_DIR)/Vendor/idevice/lib
+        OTHER_LDFLAGS: $(inherited) -lidevice_ffi
+        # Device-only: the vendored library is the ios-arm64 slice.
+        SUPPORTED_PLATFORMS: iphoneos
+        SUPPORTS_MACCATALYST: NO
+
+schemes:
+  LocSpoof:
+    build:
+      targets:
+        LocSpoof: all
+    archive:
+      config: Release
